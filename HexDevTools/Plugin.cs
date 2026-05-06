@@ -106,13 +106,13 @@ namespace HexDevTools
             _panel.SetActive(false);
 
             GUIManager.Instance.CreateText(
-                text: "Hex Dev Tools",
+                text: "Dev Tools",
                 parent: _panel.transform,
                 anchorMin: new Vector2(0.5f, 1f),
                 anchorMax: new Vector2(0.5f, 1f),
                 position: new Vector2(0f, -35f),
                 font: GUIManager.Instance.AveriaSerifBold,
-                fontSize: 24,
+                fontSize: 30,
                 color: GUIManager.Instance.ValheimOrange,
                 outline: true,
                 outlineColor: Color.black,
@@ -171,8 +171,8 @@ namespace HexDevTools
                     return;
                 }
 
-                RunConsoleCommand(DevCommands.EnableDevCommands);
-                RunConsoleCommand(DevCommands.EnableDebugMode);
+                RunConsoleCommand(Constants.DevCommands.EnableDevCommands);
+                RunConsoleCommand(Constants.DevCommands.EnableDebugMode);
 
                 _devCommandsEnabled = true;
                 devDebugButton.interactable = false;
@@ -185,32 +185,32 @@ namespace HexDevTools
                 }
             });
 
-            GameObject noCostButtonObject = CreateDevCommandButton("No Build Cost");
+            GameObject noCostButtonObject = CreateDevCommandButton(Constants.GuiText.NoBuildCost);
             Button noCostButton = noCostButtonObject.GetComponent<Button>();
             noCostButton.onClick.AddListener(() =>
             {
-                RunConsoleCommand("nocost");
+                RunConsoleCommand(Constants.DevCommands.NoBuildCost);
             });
 
-            GameObject flyButtonObject = CreateDevCommandButton("Fly");
+            GameObject flyButtonObject = CreateDevCommandButton(Constants.GuiText.Fly);
             Button flyButton = flyButtonObject.GetComponent<Button>();
             flyButton.onClick.AddListener(() =>
             {
-                RunConsoleCommand(DevCommands.Fly);
+                RunConsoleCommand(Constants.DevCommands.Fly);
             });
 
-            GameObject dayTimeButtonObject = CreateDevCommandButton("Day Time");
+            GameObject dayTimeButtonObject = CreateDevCommandButton(Constants.GuiText.DayTime);
             Button dayTimeButton = dayTimeButtonObject.GetComponent<Button>();
             dayTimeButton.onClick.AddListener(() =>
             {
-                RunConsoleCommand(DevCommands.DayTime);
+                RunConsoleCommand(Constants.DevCommands.DayTime);
             });
 
-            GameObject nightTimeButtonObject = CreateDevCommandButton("Night Time");
+            GameObject nightTimeButtonObject = CreateDevCommandButton(Constants.GuiText.NightTime);
             Button nightTimeButton = nightTimeButtonObject.GetComponent<Button>();
             nightTimeButton.onClick.AddListener(() =>
             {
-                RunConsoleCommand(DevCommands.NightTime);
+                RunConsoleCommand(Constants.DevCommands.NightTime);
             });
 
             _devCommandContainer.SetActive(false);
