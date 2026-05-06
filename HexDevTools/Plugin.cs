@@ -15,10 +15,16 @@ namespace HexDevTools
         private const string PluginVersion = "1.0.0";
 
         private ConfigEntry<KeyboardShortcut> _toggleKey;
+
         private bool _uiVisible;
-        private GameObject _panel;
-        private GameObject _devCommandContainer;
         private bool _devCommandsEnabled;
+
+        private GameObject _mainPanel;
+        private GameObject _devCommandPanel;
+        private GameObject _devCommandButtonArea;
+        private GameObject _spawnPanel;
+
+        private Button _enableDevCommandsButton;
 
         internal static Plugin Instance { get; private set; }
 
@@ -30,32 +36,23 @@ namespace HexDevTools
                 "General",
                 "ToggleKey",
                 new KeyboardShortcut(KeyCode.F8),
-                "Toggle Dev Tools UI"
-            );
+                "Toggle Dev Tools UI");
 
             _toggleKey.SettingChanged += (_, __) =>
             {
-                Jotunn.Logger.LogInfo($"Toggle key changed to: {_toggleKey.Value}");
+                Jotunn.Logger.LogInfo("Toggle key changed to: " + _toggleKey.Value);
             };
 
             GUIManager.OnCustomGUIAvailable += OnCustomGUIAvailable;
 
-            Jotunn.Logger.LogInfo($"{PluginName} loaded.");
+            Jotunn.Logger.LogInfo(PluginName + " loaded.");
         }
 
         private void Update()
         {
             if (_toggleKey != null && _toggleKey.Value.IsDown())
             {
-                _uiVisible = !_uiVisible;
-
-                if (_panel != null)
-                {
-                    _panel.SetActive(_uiVisible);
-                    GUIManager.BlockInput(_uiVisible);
-                }
-
-                Jotunn.Logger.LogInfo("UI Visible: " + _uiVisible);
+                SetPanelVisible(!_uiVisible);
             }
         }
 
@@ -65,17 +62,6 @@ namespace HexDevTools
             GUIManager.BlockInput(false);
 
             Instance = null;
-        }
-
-        private static void ShowHudMessage(string message)
-        {
-            if (Player.m_localPlayer == null)
-            {
-                Jotunn.Logger.LogWarning("Player.m_localPlayer is null. Could not show HUD message: " + message);
-                return;
-            }
-
-            Player.m_localPlayer.Message(MessageHud.MessageType.TopLeft, message);
         }
 
         private void OnCustomGUIAvailable()
@@ -94,23 +80,37 @@ namespace HexDevTools
                 return;
             }
 
-            _panel = GUIManager.Instance.CreateWoodpanel(
+            CreateMainPanel();
+            CreateHeader();
+            CreateEnableDevCommandsButton();
+            CreateDevCommandPanel();
+            CreateSpawnPanel();
+            CreateCloseButton();
+
+            ResetDevCommandUiState();
+            _mainPanel.SetActive(false);
+        }
+
+        private void CreateMainPanel()
+        {
+            _mainPanel = GUIManager.Instance.CreateWoodpanel(
                 parent: GUIManager.CustomGUIFront.transform,
                 anchorMin: new Vector2(0.5f, 0.5f),
                 anchorMax: new Vector2(0.5f, 0.5f),
                 position: new Vector2(0f, 0f),
-                width: 400f,
-                height: 430f,
+                width: 430f,
+                height: 620f,
                 draggable: true);
+        }
 
-            _panel.SetActive(false);
-
+        private void CreateHeader()
+        {
             GUIManager.Instance.CreateText(
-                text: "Dev Tools",
-                parent: _panel.transform,
+                text: Constants.HexDevToolsGuiText.Title,
+                parent: _mainPanel.transform,
                 anchorMin: new Vector2(0.5f, 1f),
                 anchorMax: new Vector2(0.5f, 1f),
-                position: new Vector2(0f, -35f),
+                position: new Vector2(0f, -45f),
                 font: GUIManager.Instance.AveriaSerifBold,
                 fontSize: 30,
                 color: GUIManager.Instance.ValheimOrange,
@@ -119,30 +119,56 @@ namespace HexDevTools
                 width: 300f,
                 height: 40f,
                 addContentSizeFitter: false);
+        }
 
-            GameObject devDebugButtonObject = GUIManager.Instance.CreateButton(
-                text: "Enable Devcommands",
-                parent: _panel.transform,
+        private void CreateEnableDevCommandsButton()
+        {
+            GameObject buttonObject = GUIManager.Instance.CreateButton(
+                text: Constants.HexDevToolsGuiText.EnableDevCommands,
+                parent: _mainPanel.transform,
                 anchorMin: new Vector2(0.5f, 1f),
                 anchorMax: new Vector2(0.5f, 1f),
-                position: new Vector2(0f, -80f),
+                position: new Vector2(0f, -95f),
                 width: 180f,
                 height: 30f);
 
-            Button devDebugButton = devDebugButtonObject.GetComponent<Button>();
+            Button button = buttonObject.GetComponent<Button>();
+            _enableDevCommandsButton = button;
 
-            _devCommandContainer = GUIManager.Instance.CreateWoodpanel(
-                parent: _panel.transform,
+            button.onClick.AddListener(() =>
+            {
+                if (_devCommandsEnabled)
+                {
+                    return;
+                }
+
+                RunConsoleCommand(Constants.DevCommands.EnableDevCommands);
+                RunConsoleCommand(Constants.DevCommands.EnableDebugMode);
+
+                _devCommandsEnabled = true;
+                button.interactable = false;
+
+                ShowHudMessage("Devcommands enabled.");
+
+                _devCommandPanel.SetActive(true);
+                _spawnPanel.SetActive(true);
+            });
+        }
+
+        private void CreateDevCommandPanel()
+        {
+            _devCommandPanel = GUIManager.Instance.CreateWoodpanel(
+                parent: _mainPanel.transform,
                 anchorMin: new Vector2(0.5f, 1f),
                 anchorMax: new Vector2(0.5f, 1f),
-                position: new Vector2(0f, -190f),
-                width: 300f,
-                height: 250f,
+                position: new Vector2(0f, -260f),
+                width: 330f,
+                height: 290f,
                 draggable: false);
 
             GUIManager.Instance.CreateText(
-                text: "Dev Commands",
-                parent: _devCommandContainer.transform,
+                text: Constants.HexDevToolsGuiText.DevCommands,
+                parent: _devCommandPanel.transform,
                 anchorMin: new Vector2(0.5f, 1f),
                 anchorMax: new Vector2(0.5f, 1f),
                 position: new Vector2(0f, -25f),
@@ -155,101 +181,201 @@ namespace HexDevTools
                 height: 30f,
                 addContentSizeFitter: false);
 
-            VerticalLayoutGroup layout = _devCommandContainer.AddComponent<VerticalLayoutGroup>();
+            CreateDevCommandButtonArea();
+
+            CreateDevCommandButton(Constants.HexDevToolsGuiText.NoBuildCost, Constants.DevCommands.NoBuildCost);
+            CreateDevCommandButton(Constants.HexDevToolsGuiText.Fly, Constants.DevCommands.Fly);
+            CreateDevCommandButton(Constants.HexDevToolsGuiText.FreeFly, Constants.DevCommands.FreeFly);
+            CreateDevCommandButton(Constants.HexDevToolsGuiText.God, Constants.DevCommands.God);
+            CreateDevCommandButton(Constants.HexDevToolsGuiText.DayTime, Constants.DevCommands.DayTime);
+            CreateDevCommandButton(Constants.HexDevToolsGuiText.NightTime, Constants.DevCommands.NightTime);
+        }
+
+        private void CreateDevCommandButtonArea()
+        {
+            _devCommandButtonArea = new GameObject("HexDevToolsDevCommandButtonArea");
+            _devCommandButtonArea.transform.SetParent(_devCommandPanel.transform, false);
+
+            RectTransform rectTransform = _devCommandButtonArea.AddComponent<RectTransform>();
+            rectTransform.anchorMin = new Vector2(0.5f, 1f);
+            rectTransform.anchorMax = new Vector2(0.5f, 1f);
+            rectTransform.anchoredPosition = new Vector2(0f, -150f);
+            rectTransform.sizeDelta = new Vector2(260f, 220f);
+
+            VerticalLayoutGroup layout = _devCommandButtonArea.AddComponent<VerticalLayoutGroup>();
             layout.childAlignment = TextAnchor.UpperCenter;
             layout.spacing = 6f;
-            layout.padding = new RectOffset(0, 0, 50, 0);
+            layout.padding = new RectOffset(0, 0, 0, 0);
             layout.childControlWidth = false;
             layout.childControlHeight = false;
             layout.childForceExpandWidth = false;
             layout.childForceExpandHeight = false;
+        }
 
-            devDebugButton.onClick.AddListener(() =>
+        private void CreateDevCommandButton(string text, string command)
+        {
+            GameObject buttonObject = GUIManager.Instance.CreateButton(
+                text: text,
+                parent: _devCommandButtonArea.transform,
+                anchorMin: new Vector2(0.5f, 1f),
+                anchorMax: new Vector2(0.5f, 1f),
+                position: Vector2.zero,
+                width: 180f,
+                height: 28f);
+
+            Button button = buttonObject.GetComponent<Button>();
+            button.onClick.AddListener(() =>
             {
-                if (_devCommandsEnabled)
-                {
-                    return;
-                }
-
-                RunConsoleCommand(Constants.DevCommands.EnableDevCommands);
-                RunConsoleCommand(Constants.DevCommands.EnableDebugMode);
-
-                _devCommandsEnabled = true;
-                devDebugButton.interactable = false;
-
-                ShowHudMessage("Devcommands enabled.");
-
-                if (_devCommandContainer != null)
-                {
-                    _devCommandContainer.SetActive(true);
-                }
+                RunConsoleCommand(command);
             });
+        }
 
-            GameObject noCostButtonObject = CreateDevCommandButton(Constants.GuiText.NoBuildCost);
-            Button noCostButton = noCostButtonObject.GetComponent<Button>();
-            noCostButton.onClick.AddListener(() =>
+        private void CreateSpawnPanel()
+        {
+            _spawnPanel = GUIManager.Instance.CreateWoodpanel(
+                parent: _mainPanel.transform,
+                anchorMin: new Vector2(0.5f, 1f),
+                anchorMax: new Vector2(0.5f, 1f),
+                position: new Vector2(0f, -510f),
+                width: 330f,
+                height: 115f,
+                draggable: false);
+
+            GUIManager.Instance.CreateText(
+                text: Constants.HexDevToolsGuiText.Spawn,
+                parent: _spawnPanel.transform,
+                anchorMin: new Vector2(0.5f, 1f),
+                anchorMax: new Vector2(0.5f, 1f),
+                position: new Vector2(0f, -25f),
+                font: GUIManager.Instance.AveriaSerifBold,
+                fontSize: 16,
+                color: GUIManager.Instance.ValheimOrange,
+                outline: true,
+                outlineColor: Color.black,
+                width: 200f,
+                height: 25f,
+                addContentSizeFitter: false);
+
+            GameObject inputObject = GUIManager.Instance.CreateInputField(
+                parent: _spawnPanel.transform,
+                anchorMin: new Vector2(0.5f, 1f),
+                anchorMax: new Vector2(0.5f, 1f),
+                position: new Vector2(-45f, -70f),
+                contentType: InputField.ContentType.Standard,
+                placeholderText: Constants.HexDevToolsGuiText.SpawnPlaceholder,
+                fontSize: 14,
+                width: 190f,
+                height: 30f);
+
+            InputField inputField = inputObject.GetComponent<InputField>();
+
+            GameObject buttonObject = GUIManager.Instance.CreateButton(
+                text: Constants.HexDevToolsGuiText.Spawn,
+                parent: _spawnPanel.transform,
+                anchorMin: new Vector2(0.5f, 1f),
+                anchorMax: new Vector2(0.5f, 1f),
+                position: new Vector2(105f, -70f),
+                width: 80f,
+                height: 30f);
+
+            Button button = buttonObject.GetComponent<Button>();
+            button.onClick.AddListener(() =>
             {
-                RunConsoleCommand(Constants.DevCommands.NoBuildCost);
+                ExecuteSpawnInput(inputField);
             });
+        }
 
-            GameObject flyButtonObject = CreateDevCommandButton(Constants.GuiText.Fly);
-            Button flyButton = flyButtonObject.GetComponent<Button>();
-            flyButton.onClick.AddListener(() =>
-            {
-                RunConsoleCommand(Constants.DevCommands.Fly);
-            });
-
-            GameObject dayTimeButtonObject = CreateDevCommandButton(Constants.GuiText.DayTime);
-            Button dayTimeButton = dayTimeButtonObject.GetComponent<Button>();
-            dayTimeButton.onClick.AddListener(() =>
-            {
-                RunConsoleCommand(Constants.DevCommands.DayTime);
-            });
-
-            GameObject nightTimeButtonObject = CreateDevCommandButton(Constants.GuiText.NightTime);
-            Button nightTimeButton = nightTimeButtonObject.GetComponent<Button>();
-            nightTimeButton.onClick.AddListener(() =>
-            {
-                RunConsoleCommand(Constants.DevCommands.NightTime);
-            });
-
-            _devCommandContainer.SetActive(false);
-
-            GameObject closeButtonObject = GUIManager.Instance.CreateButton(
-                text: "Close",
-                parent: _panel.transform,
+        private void CreateCloseButton()
+        {
+            GameObject buttonObject = GUIManager.Instance.CreateButton(
+                text: Constants.HexDevToolsGuiText.Close,
+                parent: _mainPanel.transform,
                 anchorMin: new Vector2(0.5f, 0f),
                 anchorMax: new Vector2(0.5f, 0f),
                 position: new Vector2(0f, 35f),
                 width: 140f,
                 height: 30f);
 
-            Button closeButton = closeButtonObject.GetComponent<Button>();
+            Button button = buttonObject.GetComponent<Button>();
 
-            closeButton.onClick.AddListener(() =>
+            button.onClick.AddListener(() =>
             {
-                _uiVisible = false;
-
-                if (_panel != null)
-                {
-                    _panel.SetActive(false);
-                    GUIManager.BlockInput(false);
-                }
-
+                SetPanelVisible(false);
                 Jotunn.Logger.LogInfo("Dev panel closed via button.");
             });
         }
 
-        private GameObject CreateDevCommandButton(string text)
+        private void ResetDevCommandUiState()
         {
-            return GUIManager.Instance.CreateButton(
-                text: text,
-                parent: _devCommandContainer.transform,
-                anchorMin: new Vector2(0.5f, 1f),
-                anchorMax: new Vector2(0.5f, 1f),
-                position: Vector2.zero,
-                width: 180f,
-                height: 30f);
+            if (_enableDevCommandsButton != null)
+            {
+                _enableDevCommandsButton.interactable = !_devCommandsEnabled;
+            }
+
+            bool showDevCommandPanels = _devCommandsEnabled;
+
+            if (_devCommandPanel != null)
+            {
+                _devCommandPanel.SetActive(showDevCommandPanels);
+            }
+
+            if (_spawnPanel != null)
+            {
+                _spawnPanel.SetActive(showDevCommandPanels);
+            }
+        }
+
+        private void SetPanelVisible(bool visible)
+        {
+            _uiVisible = visible;
+
+            if (_mainPanel != null)
+            {
+                _mainPanel.SetActive(_uiVisible);
+                GUIManager.BlockInput(_uiVisible);
+            }
+
+            Jotunn.Logger.LogInfo("UI Visible: " + _uiVisible);
+        }
+
+        private static void ExecuteSpawnInput(InputField spawnInput)
+        {
+            if (spawnInput == null)
+            {
+                Jotunn.Logger.LogWarning("Spawn input field is null.");
+                return;
+            }
+
+            string value = spawnInput.text;
+
+            if (string.IsNullOrEmpty(value))
+            {
+                ShowHudMessage("Enter a prefab name and optional spawn arguments.");
+                return;
+            }
+
+            value = value.Trim();
+
+            if (string.IsNullOrEmpty(value))
+            {
+                ShowHudMessage("Enter a prefab name and optional spawn arguments.");
+                return;
+            }
+
+            string command = Constants.DevCommands.Spawn + " " + value;
+
+            RunConsoleCommand(command);
+        }
+
+        private static void ShowHudMessage(string message)
+        {
+            if (Player.m_localPlayer == null)
+            {
+                Jotunn.Logger.LogWarning("Player.m_localPlayer is null. Could not show HUD message: " + message);
+                return;
+            }
+
+            Player.m_localPlayer.Message(MessageHud.MessageType.TopLeft, message);
         }
 
         private static void RunConsoleCommand(string command)
