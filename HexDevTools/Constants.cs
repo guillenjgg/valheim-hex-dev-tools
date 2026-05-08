@@ -13,6 +13,7 @@
             internal const string Spawn = "spawn";
             internal const string God = "god";
             internal const string FreeFly = "freefly";
+            internal const string ResetTimeOfDayToDefault = "tod -1";
         }
 
         internal static class HexDevToolsGuiText
@@ -29,6 +30,7 @@
             internal const string Fly = "Fly";
             internal const string God = "God Mode";
             internal const string FreeFly = "Free Fly";
+            internal const string ResetTimeOfDayToDefault = "Reset Time of Day";
 
             internal const string SpawnPlaceholder = "prefabName argument1 argument2";
         }
