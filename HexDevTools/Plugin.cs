@@ -189,6 +189,7 @@ namespace HexDevTools
             CreateDevCommandButton(Constants.HexDevToolsGuiText.God, Constants.DevCommands.God);
             CreateDevCommandButton(Constants.HexDevToolsGuiText.DayTime, Constants.DevCommands.DayTime);
             CreateDevCommandButton(Constants.HexDevToolsGuiText.NightTime, Constants.DevCommands.NightTime);
+            CreateDevCommandButton(Constants.HexDevToolsGuiText.ResetTimeOfDayToDefault, Constants.DevCommands.ResetTimeOfDayToDefault);
         }
 
         private void CreateDevCommandButtonArea()
