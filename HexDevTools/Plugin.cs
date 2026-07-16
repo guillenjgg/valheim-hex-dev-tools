@@ -12,18 +12,18 @@ namespace HexDevTools
     {
         private const string PluginGuid = "hex.devtools";
         private const string PluginName = "HexDevTools";
-        private const string PluginVersion = "1.0.0";
+        private const string PluginVersion = "1.2.0";
 
         private ConfigEntry<KeyboardShortcut> _toggleKey;
 
         private bool _uiVisible;
         private bool _devCommandsEnabled;
-
+        private GameObject _uiRoot;
+        private GameObject _clickOutsideBackground;
         private GameObject _mainPanel;
         private GameObject _devCommandPanel;
         private GameObject _devCommandButtonArea;
         private GameObject _spawnPanel;
-
         private Button _enableDevCommandsButton;
 
         internal static Plugin Instance { get; private set; }
@@ -53,6 +53,12 @@ namespace HexDevTools
             if (_toggleKey != null && _toggleKey.Value.IsDown())
             {
                 SetPanelVisible(!_uiVisible);
+                return;
+            }
+
+            if (_uiVisible && UnityEngine.Input.GetKeyDown(KeyCode.Escape))
+            {
+                SetPanelVisible(false);
             }
         }
 
@@ -66,20 +72,8 @@ namespace HexDevTools
 
         private void OnCustomGUIAvailable()
         {
-            Jotunn.Logger.LogInfo("Custom GUI is available.");
-
-            if (GUIManager.Instance == null)
-            {
-                Jotunn.Logger.LogError("GUIManager instance is null.");
-                return;
-            }
-
-            if (GUIManager.CustomGUIFront == null)
-            {
-                Jotunn.Logger.LogError("CustomGUIFront is null.");
-                return;
-            }
-
+            CreateUiRoot();
+            CreateClickOutsideBackground();
             CreateMainPanel();
             CreateHeader();
             CreateEnableDevCommandsButton();
@@ -88,19 +82,56 @@ namespace HexDevTools
             CreateCloseButton();
 
             ResetDevCommandUiState();
-            _mainPanel.SetActive(false);
+
+            _uiVisible = false;
+            _uiRoot.SetActive(false);
+        }
+
+        private void CreateUiRoot()
+        {
+            _uiRoot = new GameObject("HexDevToolsRoot");
+            _uiRoot.transform.SetParent(GUIManager.CustomGUIFront.transform, false);
+
+            RectTransform rectTransform = _uiRoot.AddComponent<RectTransform>();
+            rectTransform.anchorMin = Vector2.zero;
+            rectTransform.anchorMax = Vector2.one;
+            rectTransform.offsetMin = Vector2.zero;
+            rectTransform.offsetMax = Vector2.zero;
+        }
+
+        private void CreateClickOutsideBackground()
+        {
+            _clickOutsideBackground = new GameObject("ClickOutsideBackground");
+            _clickOutsideBackground.transform.SetParent(_uiRoot.transform, false);
+
+            RectTransform rectTransform = _clickOutsideBackground.AddComponent<RectTransform>();
+
+            rectTransform.anchorMin = Vector2.zero;
+            rectTransform.anchorMax = Vector2.one;
+            rectTransform.offsetMin = Vector2.zero;
+            rectTransform.offsetMax = Vector2.zero;
+
+            Image image = _clickOutsideBackground.AddComponent<Image>();
+            image.color = new Color(0f, 0f, 0f, 0.001f);
+            image.raycastTarget = true;
+
+            Button button = _clickOutsideBackground.AddComponent<Button>();
+            button.transition = Selectable.Transition.None;
+            button.onClick.AddListener(() => SetPanelVisible(false));
         }
 
         private void CreateMainPanel()
         {
             _mainPanel = GUIManager.Instance.CreateWoodpanel(
-                parent: GUIManager.CustomGUIFront.transform,
+                parent: _uiRoot.transform,
                 anchorMin: new Vector2(0.5f, 0.5f),
                 anchorMax: new Vector2(0.5f, 0.5f),
-                position: new Vector2(0f, 0f),
+                position: Vector2.zero,
                 width: 430f,
                 height: 620f,
                 draggable: true);
+
+            _mainPanel.transform.SetAsLastSibling();
         }
 
         private void CreateHeader()
@@ -265,7 +296,7 @@ namespace HexDevTools
                 contentType: InputField.ContentType.Standard,
                 placeholderText: Constants.HexDevToolsGuiText.SpawnPlaceholder,
                 fontSize: 14,
-                width: 190f,
+                width: 200f,
                 height: 30f);
 
             InputField inputField = inputObject.GetComponent<InputField>();
@@ -330,13 +361,11 @@ namespace HexDevTools
         {
             _uiVisible = visible;
 
-            if (_mainPanel != null)
+            if (_uiRoot != null)
             {
-                _mainPanel.SetActive(_uiVisible);
-                GUIManager.BlockInput(_uiVisible);
+                _uiRoot.SetActive(visible);
+                GUIManager.BlockInput(visible);
             }
-
-            Jotunn.Logger.LogInfo("UI Visible: " + _uiVisible);
         }
 
         private static void ExecuteSpawnInput(InputField spawnInput)
