@@ -2,8 +2,9 @@
 
 ## v1.2.0
 ### Added
+- Spawn prefab autocomplete
+- Ability to close the devcommand window with the escape key, or by clicking outside of the panel
 - Discord support link
-- Ability to close the devcommand window with the escape key, or by clicking outside of the window
 
 ## v1.1.0
 

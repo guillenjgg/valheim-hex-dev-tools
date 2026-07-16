@@ -83,6 +83,7 @@
   <ItemGroup>
     <Compile Include="Constants.cs" />
     <Compile Include="Plugin.cs" />
+    <Compile Include="PrefabSearchService.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>

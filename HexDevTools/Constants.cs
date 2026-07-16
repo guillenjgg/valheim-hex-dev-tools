@@ -32,7 +32,7 @@
             internal const string FreeFly = "Free Fly";
             internal const string ResetTimeOfDayToDefault = "Reset Time of Day";
 
-            internal const string SpawnPlaceholder = "prefabName argument1 argument2";
+            internal const string SpawnPlaceholder = "prefabName arg1 arg2";
         }
     }
 }

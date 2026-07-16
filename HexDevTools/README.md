@@ -4,6 +4,12 @@ HexDevTools adds an in-game dev tools panel for Valheim.
 
 The panel lets you enable dev commands and quickly run common debug/dev commands from a simple UI.
 
+You can also spawn prefabs from the spawn input field, which includes an autocomplete suggestion feature.
+
+![Alt Text](https://raw.githubusercontent.com/guillenjgg/valheim-hex-mod-images/main/hexdevtools/hexdevtools_1.png)
+
+![Alt Text](https://raw.githubusercontent.com/guillenjgg/valheim-hex-mod-images/main/hexdevtools/hexdevtools_2.png)
+
 ## Warning
 
 This mod is still under active development and has primarily been tested in local/singleplayer environments.
