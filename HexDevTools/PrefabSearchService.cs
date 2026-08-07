@@ -37,8 +37,7 @@ namespace HexDevTools
             _prefabNames.Clear();
             _prefabNames.AddRange(distinctNames);
 
-            Jotunn.Logger.LogInfo(
-                $"Cached {_prefabNames.Count} prefab names.");
+            Jotunn.Logger.LogInfo($"Cached {_prefabNames.Count} prefab names.");
         }
 
         internal List<string> FindMatches(
