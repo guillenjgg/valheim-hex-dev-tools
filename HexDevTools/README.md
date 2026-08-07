@@ -1,71 +1,36 @@
 # HexDevTools
 
-HexDevTools adds an in-game dev tools panel for Valheim.
+HexDevTools adds an in-game developer tools panel to Valheim, providing quick access to common developer commands through a simple UI.
 
-The panel lets you enable dev commands and quickly run common debug/dev commands from a simple UI.
+## Features
 
-You can also spawn prefabs from the spawn input field, which includes an autocomplete suggestion feature.
+- Toggle the DevTools panel with a configurable hotkey (default: `F8`)
+- Enable `devcommands` and `debugmode`
+- Quick access to common developer commands:
+  - No Build Cost
+  - Fly
+  - Free Fly
+  - God Mode
+  - Day Time
+  - Night Time
+  - Reset Time of Day
+- Spawn prefabs with autocomplete
+- Close the panel with the **Close** button, `F8`, `Esc`, or by clicking outside the panel
+- Uses Valheim-style UI through Jötunn
 
 ![Alt Text](https://raw.githubusercontent.com/guillenjgg/valheim-hex-mod-images/main/hexdevtools/hexdevtools_1.png)
 
 ![Alt Text](https://raw.githubusercontent.com/guillenjgg/valheim-hex-mod-images/main/hexdevtools/hexdevtools_2.png)
 
-## Warning
-
-This mod is still under active development and has primarily been tested in local/singleplayer environments.
-
-Dedicated server and multiplayer behavior may vary depending on:
-
-* server configuration
-* installed mods
-* admin permissions
-* client/server mod parity
-
-Use at your own risk and always back up your world/server saves before installing new mods.
-
-Some developer commands may not function on dedicated servers without additional server-side support mods.
-
-
 ## Dedicated Servers
 
-Valheim restricts many developer/debug commands on dedicated servers by default.
+Valheim restricts many developer commands on dedicated servers.
 
-Commands such as:
-
-* `debugmode`
-* `spawn`
-* `fly`
-* no-build-cost creative mode
-
-may not function on dedicated servers without additional server-side support.
-
-For dedicated server environments, it is recommended to install:
-
-* Server Devcommands by JereKuusela
+To use HexDevTools on a dedicated server, install **Server Devcommands** by JereKuusela on both the server and client, and ensure your Steam ID / PlayFab ID is listed in the server's `adminlist.txt` file.
 
 https://thunderstore.io/c/valheim/p/JereKuusela/Server_devcommands/
 
-Your SteamID / PlayFab ID must also be added to the server `adminlist.txt`.
-
-HexDevTools provides a UI and convenience layer for dev commands, but does not bypass Valheim's built-in dedicated server restrictions.
-
-
-## Features
-
-* Toggle the dev tools panel with a configurable hotkey
-* Enable `devcommands` and `debugmode`
-* Unlock additional command buttons after dev commands are enabled
-* Run common dev commands from buttons:
-  * No Build Cost
-  * Fly
-  * Free Fly
-  * God Mode
-  * Day Time
-  * Night Time
-  * Reset Time of Day
-* Spawn prefabs from an input field
-* Close the panel using the Close button, `F8`, `Esc`, or by clicking outside the panel
-* Uses Valheim-style UI through Jotunn
+HexDevTools provides a UI for developer commands but does not bypass Valheim's built-in server restrictions.
 
 ## Default Hotkey
 
@@ -73,11 +38,11 @@ HexDevTools provides a UI and convenience layer for dev commands, but does not b
 F8
 ```
 
-The hotkey can be changed in the config file.
+The hotkey can be changed in the configuration file.
 
 ## Configuration
 
-Config file:
+Configuration file:
 
 ```text
 BepInEx/config/hex.devtools.cfg
@@ -94,7 +59,7 @@ Example:
 ToggleKey = F8
 ```
 
-You can also use modifier keys, for example:
+Modifier keys are also supported:
 
 ```ini
 ToggleKey = LeftControl + F8
@@ -102,36 +67,26 @@ ToggleKey = LeftControl + F8
 
 ## Usage
 
-1. Press `F8` to open the HexDevTools panel
-2. Click `Enable Devcommands`
-3. Use the available dev command buttons
-4. Use the spawn input to run spawn commands
+1. Press `F8` to open the DevTools panel.
+2. Click **Enable Dev Commands**.
+3. Use the available developer command buttons.
+4. Enter a prefab name (and optional arguments) in the spawn box.
 
-Example spawn input:
+Example:
 
 ```text
 LoxPie 10
 ```
 
-This runs:
+Runs:
 
 ```text
 spawn LoxPie 10
 ```
 
-5. Hide the panel by clicking Close, pressing F8 or Esc, or clicking outside the menu.
-
-## Notes
-
-This is intended for local testing, debugging, and mod development.
-
-Dev commands may require appropriate permissions depending on your world/server setup.
-
-Devcommands stay enabled for the current Valheim game process once enabled.
-
 ## Installation
 
-Install with a mod manager or manually place the DLL into:
+Install with a mod manager or copy the DLL into:
 
 ```text
 BepInEx/plugins/
@@ -139,12 +94,12 @@ BepInEx/plugins/
 
 ## Dependencies
 
-* BepInExPack Valheim
-* Jotunn
+- BepInExPack Valheim
+- Jötunn
 
 ## Feedback & Support
 
-Report bugs, request features, or provide feedback through Discord:
+Report bugs, request features, or provide feedback on Discord:
 
 https://discord.gg/wU2FXD94v4
 

@@ -1,9 +1,11 @@
 ﻿using BepInEx;
 using BepInEx.Configuration;
+using HarmonyLib;
 using Jotunn.Managers;
+using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace HexDevTools
@@ -14,15 +16,18 @@ namespace HexDevTools
     {
         private const string PluginGuid = "hex.devtools";
         private const string PluginName = "HexDevTools";
-        private const string PluginVersion = "1.2.0";
+        private const string PluginVersion = "1.3.0";
 
-        private readonly PrefabSearchService _prefabSearchService =
-            new PrefabSearchService();
+        private static readonly FieldInfo CheatEnabledField = AccessTools.Field(typeof(Terminal), "m_cheat");
+
+        private readonly PrefabSearchService _prefabSearchService = new PrefabSearchService();
 
         private ConfigEntry<KeyboardShortcut> _toggleKey;
 
         private bool _uiVisible;
         private bool _devCommandsEnabled;
+
+        private Coroutine _enableDevCommandsCoroutine;
 
         private GameObject _uiRoot;
         private GameObject _clickOutsideBackground;
@@ -51,15 +56,7 @@ namespace HexDevTools
                 new KeyboardShortcut(KeyCode.F8),
                 "Toggle Dev Tools UI");
 
-            _toggleKey.SettingChanged += (_, __) =>
-            {
-                Jotunn.Logger.LogInfo(
-                    "Toggle key changed to: " + _toggleKey.Value);
-            };
-
             GUIManager.OnCustomGUIAvailable += OnCustomGUIAvailable;
-
-            Jotunn.Logger.LogInfo(PluginName + " loaded.");
         }
 
         private void Update()
@@ -70,8 +67,7 @@ namespace HexDevTools
                 return;
             }
 
-            if (_uiVisible &&
-                UnityEngine.Input.GetKeyDown(KeyCode.Escape))
+            if (_uiVisible && Input.GetKeyDown(KeyCode.Escape))
             {
                 SetPanelVisible(false);
                 return;
@@ -80,14 +76,11 @@ namespace HexDevTools
             if (_spawnInputField != null &&
                 _spawnInputField.isFocused &&
                 !_spawnPrefabSelected &&
-                UnityEngine.Input.GetKeyDown(KeyCode.Tab))
+                Input.GetKeyDown(KeyCode.Tab))
             {
-                bool reverse =
-                    UnityEngine.Input.GetKey(KeyCode.LeftAlt) ||
-                    UnityEngine.Input.GetKey(KeyCode.RightAlt);
+                bool reverse = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
 
                 CycleSpawnSuggestion(reverse);
-                return;
             }
         }
 
@@ -95,6 +88,12 @@ namespace HexDevTools
         {
             GUIManager.OnCustomGUIAvailable -= OnCustomGUIAvailable;
             GUIManager.BlockInput(false);
+
+            if (_enableDevCommandsCoroutine != null)
+            {
+                StopCoroutine(_enableDevCommandsCoroutine);
+                _enableDevCommandsCoroutine = null;
+            }
 
             Instance = null;
         }
@@ -104,6 +103,10 @@ namespace HexDevTools
             _prefabSearchService.CachePrefabNames();
 
             CreateUiRoot();
+
+            _uiVisible = false;
+            _uiRoot.SetActive(false);
+
             CreateClickOutsideBackground();
             CreateMainPanel();
             CreateHeader();
@@ -114,20 +117,14 @@ namespace HexDevTools
 
             ResetDevCommandUiState();
             ResetSpawnAutocomplete();
-
-            _uiVisible = false;
-            _uiRoot.SetActive(false);
         }
 
         private void CreateUiRoot()
         {
             _uiRoot = new GameObject("HexDevToolsRoot");
-            _uiRoot.transform.SetParent(
-                GUIManager.CustomGUIFront.transform,
-                false);
+            _uiRoot.transform.SetParent(GUIManager.CustomGUIFront.transform, false);
 
-            RectTransform rectTransform =
-                _uiRoot.AddComponent<RectTransform>();
+            RectTransform rectTransform = _uiRoot.AddComponent<RectTransform>();
 
             rectTransform.anchorMin = Vector2.zero;
             rectTransform.anchorMax = Vector2.one;
@@ -137,35 +134,25 @@ namespace HexDevTools
 
         private void CreateClickOutsideBackground()
         {
-            _clickOutsideBackground =
-                new GameObject("ClickOutsideBackground");
+            _clickOutsideBackground = new GameObject("ClickOutsideBackground");
+            _clickOutsideBackground.transform.SetParent(_uiRoot.transform, false);
 
-            _clickOutsideBackground.transform.SetParent(
-                _uiRoot.transform,
-                false);
-
-            RectTransform rectTransform =
-                _clickOutsideBackground.AddComponent<RectTransform>();
+            RectTransform rectTransform = _clickOutsideBackground.AddComponent<RectTransform>();
 
             rectTransform.anchorMin = Vector2.zero;
             rectTransform.anchorMax = Vector2.one;
             rectTransform.offsetMin = Vector2.zero;
             rectTransform.offsetMax = Vector2.zero;
 
-            Image image =
-                _clickOutsideBackground.AddComponent<Image>();
+            Image image = _clickOutsideBackground.AddComponent<Image>();
 
             image.color = new Color(0f, 0f, 0f, 0.001f);
             image.raycastTarget = true;
 
-            Button button =
-                _clickOutsideBackground.AddComponent<Button>();
+            Button button = _clickOutsideBackground.AddComponent<Button>();
 
             button.transition = Selectable.Transition.None;
-            button.onClick.AddListener(() =>
-            {
-                SetPanelVisible(false);
-            });
+            button.onClick.AddListener(() => SetPanelVisible(false));
         }
 
         private void CreateMainPanel()
@@ -202,53 +189,136 @@ namespace HexDevTools
 
         private void CreateEnableDevCommandsButton()
         {
-            GameObject buttonObject =
-                GUIManager.Instance.CreateButton(
-                    text: Constants.HexDevToolsGuiText.EnableDevCommands,
-                    parent: _mainPanel.transform,
-                    anchorMin: new Vector2(0.5f, 1f),
-                    anchorMax: new Vector2(0.5f, 1f),
-                    position: new Vector2(0f, -95f),
-                    width: 180f,
-                    height: 30f);
+            GameObject buttonObject = GUIManager.Instance.CreateButton(
+                text: Constants.HexDevToolsGuiText.EnableDevCommands,
+                parent: _mainPanel.transform,
+                anchorMin: new Vector2(0.5f, 1f),
+                anchorMax: new Vector2(0.5f, 1f),
+                position: new Vector2(0f, -95f),
+                width: 180f,
+                height: 30f);
 
-            Button button = buttonObject.GetComponent<Button>();
-            _enableDevCommandsButton = button;
+            _enableDevCommandsButton = buttonObject.GetComponent<Button>();
+            _enableDevCommandsButton.onClick.AddListener(OnEnableDevCommandsClicked);
+        }
 
-            button.onClick.AddListener(() =>
+        private void OnEnableDevCommandsClicked()
+        {
+            if (_devCommandsEnabled || _enableDevCommandsCoroutine != null)
             {
-                if (_devCommandsEnabled)
+                return;
+            }
+
+            _enableDevCommandsCoroutine = StartCoroutine(EnableDevCommandsCoroutine());
+        }
+
+        private IEnumerator EnableDevCommandsCoroutine()
+        {
+            if (_enableDevCommandsButton != null)
+            {
+                _enableDevCommandsButton.interactable = false;
+            }
+
+            if (Console.instance == null)
+            {
+                ShowHudMessage("Console is not available.");
+                ResetEnableDevCommandsAttempt();
+                yield break;
+            }
+
+            if (Player.m_localPlayer == null)
+            {
+                ResetEnableDevCommandsAttempt();
+                yield break;
+            }
+
+            /*
+             * Server Devcommands may automatically authenticate the
+             * player and set Terminal.m_cheat to true.
+             *
+             * The devcommands command is a toggle, so only execute it
+             * when cheats are currently disabled.
+             */
+            if (!AreDevCommandsEnabled())
+            {
+                RunConsoleCommand(Constants.DevCommands.EnableDevCommands);
+
+                float timeoutAt = Time.realtimeSinceStartup + 5f;
+
+                /*
+                 * In a local world, Terminal.m_cheat should change
+                 * immediately.
+                 *
+                 * On a dedicated server, Server Devcommands may need
+                 * time to complete its admin authorization request.
+                 */
+                while (!AreDevCommandsEnabled() && Time.realtimeSinceStartup < timeoutAt)
                 {
-                    return;
+                    yield return null;
                 }
+            }
 
-                RunConsoleCommand(
-                    Constants.DevCommands.EnableDevCommands);
+            if (!AreDevCommandsEnabled())
+            {
+                ShowHudMessage("Devcommands authorization failed.");
+                ResetEnableDevCommandsAttempt();
+                yield break;
+            }
 
-                RunConsoleCommand(
-                    Constants.DevCommands.EnableDebugMode);
+            if (!Player.m_debugMode)
+            {
+                RunConsoleCommand(Constants.DevCommands.EnableDebugMode);
+                yield return null;
+            }
 
-                _devCommandsEnabled = true;
-                button.interactable = false;
+            if (!Player.m_debugMode)
+            {
+                ShowHudMessage("Debugmode was not authorized.");
+                ResetEnableDevCommandsAttempt();
+                yield break;
+            }
 
-                ShowHudMessage("Devcommands enabled.");
+            _devCommandsEnabled = true;
+            _enableDevCommandsCoroutine = null;
 
+            if (_enableDevCommandsButton != null)
+            {
+                _enableDevCommandsButton.interactable = false;
+            }
+
+            if (_devCommandPanel != null)
+            {
                 _devCommandPanel.SetActive(true);
+            }
+
+            if (_spawnPanel != null)
+            {
                 _spawnPanel.SetActive(true);
-            });
+            }
+
+            ShowHudMessage("Devcommands and debugmode enabled.");
+        }
+
+        private void ResetEnableDevCommandsAttempt()
+        {
+            _enableDevCommandsCoroutine = null;
+
+            if (_enableDevCommandsButton != null)
+            {
+                _enableDevCommandsButton.interactable = true;
+            }
         }
 
         private void CreateDevCommandPanel()
         {
-            _devCommandPanel =
-                GUIManager.Instance.CreateWoodpanel(
-                    parent: _mainPanel.transform,
-                    anchorMin: new Vector2(0.5f, 1f),
-                    anchorMax: new Vector2(0.5f, 1f),
-                    position: new Vector2(0f, -260f),
-                    width: 330f,
-                    height: 290f,
-                    draggable: false);
+            _devCommandPanel = GUIManager.Instance.CreateWoodpanel(
+                parent: _mainPanel.transform,
+                anchorMin: new Vector2(0.5f, 1f),
+                anchorMax: new Vector2(0.5f, 1f),
+                position: new Vector2(0f, -260f),
+                width: 330f,
+                height: 290f,
+                draggable: false);
 
             GUIManager.Instance.CreateText(
                 text: Constants.HexDevToolsGuiText.DevCommands,
@@ -267,57 +337,28 @@ namespace HexDevTools
 
             CreateDevCommandButtonArea();
 
-            CreateDevCommandButton(
-                Constants.HexDevToolsGuiText.NoBuildCost,
-                Constants.DevCommands.NoBuildCost);
-
-            CreateDevCommandButton(
-                Constants.HexDevToolsGuiText.Fly,
-                Constants.DevCommands.Fly);
-
-            CreateDevCommandButton(
-                Constants.HexDevToolsGuiText.FreeFly,
-                Constants.DevCommands.FreeFly);
-
-            CreateDevCommandButton(
-                Constants.HexDevToolsGuiText.God,
-                Constants.DevCommands.God);
-
-            CreateDevCommandButton(
-                Constants.HexDevToolsGuiText.DayTime,
-                Constants.DevCommands.DayTime);
-
-            CreateDevCommandButton(
-                Constants.HexDevToolsGuiText.NightTime,
-                Constants.DevCommands.NightTime);
-
-            CreateDevCommandButton(
-                Constants.HexDevToolsGuiText.ResetTimeOfDayToDefault,
-                Constants.DevCommands.ResetTimeOfDayToDefault);
+            CreateDevCommandButton(Constants.HexDevToolsGuiText.NoBuildCost, Constants.DevCommands.NoBuildCost);
+            CreateDevCommandButton(Constants.HexDevToolsGuiText.Fly, Constants.DevCommands.Fly);
+            CreateDevCommandButton(Constants.HexDevToolsGuiText.FreeFly, Constants.DevCommands.FreeFly);
+            CreateDevCommandButton(Constants.HexDevToolsGuiText.God, Constants.DevCommands.God);
+            CreateDevCommandButton(Constants.HexDevToolsGuiText.DayTime, Constants.DevCommands.DayTime);
+            CreateDevCommandButton(Constants.HexDevToolsGuiText.NightTime, Constants.DevCommands.NightTime);
+            CreateDevCommandButton(Constants.HexDevToolsGuiText.ResetTimeOfDayToDefault, Constants.DevCommands.ResetTimeOfDayToDefault);
         }
 
         private void CreateDevCommandButtonArea()
         {
-            _devCommandButtonArea =
-                new GameObject("HexDevToolsDevCommandButtonArea");
+            _devCommandButtonArea = new GameObject("HexDevToolsDevCommandButtonArea");
+            _devCommandButtonArea.transform.SetParent(_devCommandPanel.transform, false);
 
-            _devCommandButtonArea.transform.SetParent(
-                _devCommandPanel.transform,
-                false);
-
-            RectTransform rectTransform =
-                _devCommandButtonArea.AddComponent<RectTransform>();
+            RectTransform rectTransform = _devCommandButtonArea.AddComponent<RectTransform>();
 
             rectTransform.anchorMin = new Vector2(0.5f, 1f);
             rectTransform.anchorMax = new Vector2(0.5f, 1f);
-            rectTransform.anchoredPosition =
-                new Vector2(0f, -150f);
-            rectTransform.sizeDelta =
-                new Vector2(260f, 220f);
+            rectTransform.anchoredPosition = new Vector2(0f, -150f);
+            rectTransform.sizeDelta = new Vector2(260f, 220f);
 
-            VerticalLayoutGroup layout =
-                _devCommandButtonArea
-                    .AddComponent<VerticalLayoutGroup>();
+            VerticalLayoutGroup layout = _devCommandButtonArea.AddComponent<VerticalLayoutGroup>();
 
             layout.childAlignment = TextAnchor.UpperCenter;
             layout.spacing = 6f;
@@ -328,26 +369,20 @@ namespace HexDevTools
             layout.childForceExpandHeight = false;
         }
 
-        private void CreateDevCommandButton(
-            string text,
-            string command)
+        private void CreateDevCommandButton(string text, string command)
         {
-            GameObject buttonObject =
-                GUIManager.Instance.CreateButton(
-                    text: text,
-                    parent: _devCommandButtonArea.transform,
-                    anchorMin: new Vector2(0.5f, 1f),
-                    anchorMax: new Vector2(0.5f, 1f),
-                    position: Vector2.zero,
-                    width: 180f,
-                    height: 28f);
+            GameObject buttonObject = GUIManager.Instance.CreateButton(
+                text: text,
+                parent: _devCommandButtonArea.transform,
+                anchorMin: new Vector2(0.5f, 1f),
+                anchorMax: new Vector2(0.5f, 1f),
+                position: Vector2.zero,
+                width: 180f,
+                height: 28f);
 
             Button button = buttonObject.GetComponent<Button>();
 
-            button.onClick.AddListener(() =>
-            {
-                RunConsoleCommand(command);
-            });
+            button.onClick.AddListener(() => RunConsoleCommand(command));
         }
 
         private void CreateSpawnPanel()
@@ -392,6 +427,7 @@ namespace HexDevTools
                 addContentSizeFitter: false);
 
             Text helpText = helpTextObject.GetComponent<Text>();
+
             helpText.alignment = TextAnchor.UpperCenter;
             helpText.raycastTarget = false;
 
@@ -410,9 +446,7 @@ namespace HexDevTools
 
             _spawnInputField.onEndEdit.AddListener(value =>
             {
-                bool enterPressed =
-                    UnityEngine.Input.GetKeyDown(KeyCode.Return) ||
-                    UnityEngine.Input.GetKeyDown(KeyCode.KeypadEnter);
+                bool enterPressed = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
 
                 if (enterPressed)
                 {
@@ -429,38 +463,28 @@ namespace HexDevTools
                 width: 80f,
                 height: 30f);
 
-            GameObject suggestionsObject =
-                GUIManager.Instance.CreateText(
-                    text: string.Empty,
-                    parent: _spawnPanel.transform,
-                    anchorMin: new Vector2(0.5f, 1f),
-                    anchorMax: new Vector2(0.5f, 1f),
-                    position: new Vector2(0f, -137f),
-                    font: GUIManager.Instance.AveriaSerif,
-                    fontSize: 11,
-                    color: Color.white,
-                    outline: true,
-                    outlineColor: Color.black,
-                    width: 300f,
-                    height: 60f,
-                    addContentSizeFitter: false);
+            GameObject suggestionsObject = GUIManager.Instance.CreateText(
+                text: string.Empty,
+                parent: _spawnPanel.transform,
+                anchorMin: new Vector2(0.5f, 1f),
+                anchorMax: new Vector2(0.5f, 1f),
+                position: new Vector2(0f, -137f),
+                font: GUIManager.Instance.AveriaSerif,
+                fontSize: 11,
+                color: Color.white,
+                outline: true,
+                outlineColor: Color.black,
+                width: 300f,
+                height: 60f,
+                addContentSizeFitter: false);
 
-            _spawnSuggestionsText =
-                suggestionsObject.GetComponent<Text>();
-
-            _spawnSuggestionsText.alignment =
-                TextAnchor.UpperLeft;
-
-            _spawnSuggestionsText.horizontalOverflow =
-                HorizontalWrapMode.Wrap;
-
-            _spawnSuggestionsText.verticalOverflow =
-                VerticalWrapMode.Truncate;
-
+            _spawnSuggestionsText = suggestionsObject.GetComponent<Text>();
+            _spawnSuggestionsText.alignment = TextAnchor.UpperLeft;
+            _spawnSuggestionsText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _spawnSuggestionsText.verticalOverflow = VerticalWrapMode.Truncate;
             _spawnSuggestionsText.raycastTarget = false;
 
-            _spawnInputField.onValueChanged.AddListener(
-                HandleSpawnInputChanged);
+            _spawnInputField.onValueChanged.AddListener(HandleSpawnInputChanged);
 
             Button button = buttonObject.GetComponent<Button>();
 
@@ -485,11 +509,7 @@ namespace HexDevTools
 
             _spawnPrefabSelected = false;
             _spawnMatchIndex = -1;
-
-            _spawnMatches =
-                _prefabSearchService.FindMatches(
-                    value,
-                    maxResults: 10);
+            _spawnMatches = _prefabSearchService.FindMatches(value, maxResults: 10);
 
             UpdateSpawnSuggestions();
         }
@@ -509,40 +529,30 @@ namespace HexDevTools
 
                 if (_spawnMatchIndex < 0)
                 {
-                    _spawnMatchIndex =
-                        _spawnMatches.Count - 1;
+                    _spawnMatchIndex = _spawnMatches.Count - 1;
                 }
             }
             else
             {
                 _spawnMatchIndex++;
 
-                if (_spawnMatchIndex >=
-                    _spawnMatches.Count)
+                if (_spawnMatchIndex >= _spawnMatches.Count)
                 {
                     _spawnMatchIndex = 0;
                 }
             }
 
-            string selectedPrefab =
-                _spawnMatches[_spawnMatchIndex];
+            string selectedPrefab = _spawnMatches[_spawnMatchIndex];
 
             // Do not fire onValueChanged, because we want to retain
             // the original search result list while cycling.
-            _spawnInputField.SetTextWithoutNotify(
-                selectedPrefab);
+            _spawnInputField.SetTextWithoutNotify(selectedPrefab);
 
             int caretPosition = selectedPrefab.Length;
 
-            _spawnInputField.caretPosition =
-                caretPosition;
-
-            _spawnInputField.selectionAnchorPosition =
-                caretPosition;
-
-            _spawnInputField.selectionFocusPosition =
-                caretPosition;
-
+            _spawnInputField.caretPosition = caretPosition;
+            _spawnInputField.selectionAnchorPosition = caretPosition;
+            _spawnInputField.selectionFocusPosition = caretPosition;
             _spawnInputField.ActivateInputField();
 
             UpdateSpawnSuggestions();
@@ -558,7 +568,6 @@ namespace HexDevTools
             if (_spawnMatches == null || _spawnMatches.Count == 0)
             {
                 _spawnSuggestionsText.text = string.Empty;
-
                 return;
             }
 
@@ -600,55 +609,51 @@ namespace HexDevTools
 
         private void CreateCloseButton()
         {
-            GameObject buttonObject =
-                GUIManager.Instance.CreateButton(
-                    text: Constants.HexDevToolsGuiText.Close,
-                    parent: _mainPanel.transform,
-                    anchorMin: new Vector2(0.5f, 0f),
-                    anchorMax: new Vector2(0.5f, 0f),
-                    position: new Vector2(0f, 35f),
-                    width: 140f,
-                    height: 30f);
+            GameObject buttonObject = GUIManager.Instance.CreateButton(
+                text: Constants.HexDevToolsGuiText.Close,
+                parent: _mainPanel.transform,
+                anchorMin: new Vector2(0.5f, 0f),
+                anchorMax: new Vector2(0.5f, 0f),
+                position: new Vector2(0f, 35f),
+                width: 140f,
+                height: 30f);
 
-            Button button =
-                buttonObject.GetComponent<Button>();
+            Button button = buttonObject.GetComponent<Button>();
 
-            button.onClick.AddListener(() =>
-            {
-                SetPanelVisible(false);
-
-                Jotunn.Logger.LogInfo(
-                    "Dev panel closed via button.");
-            });
+            button.onClick.AddListener(() => SetPanelVisible(false));
         }
 
         private void ResetDevCommandUiState()
         {
+            bool devCommandsEnabled = AreDevCommandsEnabled();
+            bool debugModeEnabled = Player.m_localPlayer != null && Player.m_debugMode;
+
+            _devCommandsEnabled = devCommandsEnabled && debugModeEnabled;
+
             if (_enableDevCommandsButton != null)
             {
-                _enableDevCommandsButton.interactable =
-                    !_devCommandsEnabled;
+                _enableDevCommandsButton.interactable = !_devCommandsEnabled;
             }
-
-            bool showDevCommandPanels =
-                _devCommandsEnabled;
 
             if (_devCommandPanel != null)
             {
-                _devCommandPanel.SetActive(
-                    showDevCommandPanels);
+                _devCommandPanel.SetActive(_devCommandsEnabled);
             }
 
             if (_spawnPanel != null)
             {
-                _spawnPanel.SetActive(
-                    showDevCommandPanels);
+                _spawnPanel.SetActive(_devCommandsEnabled);
             }
         }
 
         private void SetPanelVisible(bool visible)
         {
             _uiVisible = visible;
+
+            if (visible)
+            {
+                ResetDevCommandUiState();
+            }
 
             if (_uiRoot != null)
             {
@@ -671,15 +676,12 @@ namespace HexDevTools
         {
             if (_spawnInputField == null)
             {
-                Jotunn.Logger.LogWarning("Spawn input field is null.");
                 return;
             }
 
             if (string.IsNullOrWhiteSpace(_spawnInputField.text))
             {
-                ShowHudMessage(
-                    "Enter a prefab name and optional spawn arguments.");
-
+                ShowHudMessage("Enter a prefab name and optional spawn arguments.");
                 return;
             }
 
@@ -691,12 +693,10 @@ namespace HexDevTools
             StartCoroutine(RefocusSpawnInput());
         }
 
-        private static void ExecuteSpawnInput(
-            InputField spawnInput)
+        private static void ExecuteSpawnInput(InputField spawnInput)
         {
             if (spawnInput == null)
             {
-                Jotunn.Logger.LogWarning("Spawn input field is null.");
                 return;
             }
 
@@ -705,7 +705,6 @@ namespace HexDevTools
             if (string.IsNullOrEmpty(value))
             {
                 ShowHudMessage("Enter a prefab name and optional spawn arguments.");
-
                 return;
             }
 
@@ -714,7 +713,6 @@ namespace HexDevTools
             if (string.IsNullOrEmpty(value))
             {
                 ShowHudMessage("Enter a prefab name and optional spawn arguments.");
-
                 return;
             }
 
@@ -727,48 +725,43 @@ namespace HexDevTools
         {
             if (Player.m_localPlayer == null)
             {
-                Jotunn.Logger.LogWarning(
-                    "Player.m_localPlayer is null. " +
-                    "Could not show HUD message: " +
-                    message);
-
                 return;
             }
 
-            Player.m_localPlayer.Message(
-                MessageHud.MessageType.TopLeft,
-                message);
+            Player.m_localPlayer.Message(MessageHud.MessageType.TopLeft, message);
         }
 
         private static void RunConsoleCommand(string command)
         {
             if (Console.instance == null)
             {
-                Jotunn.Logger.LogWarning(
-                    "Console.instance is null. " +
-                    "Could not run command: " +
-                    command);
-
                 return;
             }
 
             Console.instance.TryRunCommand(command);
-
-            Jotunn.Logger.LogInfo(
-                "Ran command: " + command);
         }
 
-        private System.Collections.IEnumerator RefocusSpawnInput()
+        private IEnumerator RefocusSpawnInput()
         {
             yield return null;
 
-            if (_spawnInputField != null &&
-                _uiVisible &&
-                _spawnInputField.gameObject.activeInHierarchy)
+            if (_spawnInputField != null && _uiVisible && _spawnInputField.gameObject.activeInHierarchy)
             {
                 _spawnInputField.ActivateInputField();
                 _spawnInputField.Select();
             }
+        }
+
+        private static bool AreDevCommandsEnabled()
+        {
+            if (CheatEnabledField == null)
+            {
+                return false;
+            }
+
+            object value = CheatEnabledField.GetValue(null);
+
+            return value is bool && (bool)value;
         }
     }
 }
