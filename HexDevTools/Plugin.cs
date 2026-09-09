@@ -16,7 +16,7 @@ namespace HexDevTools
     {
         private const string PluginGuid = "hex.devtools";
         private const string PluginName = "HexDevTools";
-        private const string PluginVersion = "1.3.0";
+        private const string PluginVersion = "1.3.1";
 
         private static readonly FieldInfo CheatEnabledField = AccessTools.Field(typeof(Terminal), "m_cheat");
 
