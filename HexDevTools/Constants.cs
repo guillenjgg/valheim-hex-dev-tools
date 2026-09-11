@@ -4,8 +4,8 @@
     {
         internal static class DevCommands
         {
-            internal const string EnableDevCommands = "devcommands";
-            internal const string EnableDebugMode = "debugmode";
+            internal const string DevCommand = "devcommands";
+            internal const string DebugMode = "debugmode";
             internal const string NoBuildCost = "nocost";
             internal const string Fly = "fly";
             internal const string DayTime = "tod 0.5";
@@ -20,6 +20,7 @@
         {
             internal const string Title = "Dev Tools";
             internal const string EnableDevCommands = "Enable Devcommands";
+            internal const string DisableDevCommands = "Disable Devcommands";
             internal const string DevCommands = "Dev Commands";
             internal const string Spawn = "Spawn";
             internal const string Close = "Close";

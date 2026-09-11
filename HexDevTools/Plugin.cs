@@ -27,7 +27,7 @@ namespace HexDevTools
         private bool _uiVisible;
         private bool _devCommandsEnabled;
 
-        private Coroutine _enableDevCommandsCoroutine;
+        private Coroutine _devCommandsCoroutine;
 
         private GameObject _uiRoot;
         private GameObject _clickOutsideBackground;
@@ -89,10 +89,10 @@ namespace HexDevTools
             GUIManager.OnCustomGUIAvailable -= OnCustomGUIAvailable;
             GUIManager.BlockInput(false);
 
-            if (_enableDevCommandsCoroutine != null)
+            if (_devCommandsCoroutine != null)
             {
-                StopCoroutine(_enableDevCommandsCoroutine);
-                _enableDevCommandsCoroutine = null;
+                StopCoroutine(_devCommandsCoroutine);
+                _devCommandsCoroutine = null;
             }
 
             Instance = null;
@@ -204,12 +204,18 @@ namespace HexDevTools
 
         private void OnEnableDevCommandsClicked()
         {
-            if (_devCommandsEnabled || _enableDevCommandsCoroutine != null)
+            if (_devCommandsCoroutine != null)
             {
                 return;
             }
 
-            _enableDevCommandsCoroutine = StartCoroutine(EnableDevCommandsCoroutine());
+            if (_devCommandsEnabled)
+            {
+                _devCommandsCoroutine = StartCoroutine(DisableDevCommandsCoroutine());
+                return;
+            }
+
+            _devCommandsCoroutine = StartCoroutine(EnableDevCommandsCoroutine());
         }
 
         private IEnumerator EnableDevCommandsCoroutine()
@@ -222,36 +228,28 @@ namespace HexDevTools
             if (Console.instance == null)
             {
                 ShowHudMessage("Console is not available.");
-                ResetEnableDevCommandsAttempt();
+                ResetDevCommandsAttempt();
                 yield break;
             }
 
             if (Player.m_localPlayer == null)
             {
-                ResetEnableDevCommandsAttempt();
+                ResetDevCommandsAttempt();
                 yield break;
             }
 
             /*
-             * Server Devcommands may automatically authenticate the
-             * player and set Terminal.m_cheat to true.
+             * Enable order:
              *
-             * The devcommands command is a toggle, so only execute it
-             * when cheats are currently disabled.
+             * 1. devcommands
+             * 2. debugmode
              */
             if (!AreDevCommandsEnabled())
             {
-                RunConsoleCommand(Constants.DevCommands.EnableDevCommands);
+                RunConsoleCommand(Constants.DevCommands.DevCommand);
 
                 float timeoutAt = Time.realtimeSinceStartup + 5f;
 
-                /*
-                 * In a local world, Terminal.m_cheat should change
-                 * immediately.
-                 *
-                 * On a dedicated server, Server Devcommands may need
-                 * time to complete its admin authorization request.
-                 */
                 while (!AreDevCommandsEnabled() && Time.realtimeSinceStartup < timeoutAt)
                 {
                     yield return null;
@@ -261,52 +259,112 @@ namespace HexDevTools
             if (!AreDevCommandsEnabled())
             {
                 ShowHudMessage("Devcommands authorization failed.");
-                ResetEnableDevCommandsAttempt();
+                ResetDevCommandsAttempt();
                 yield break;
             }
 
             if (!Player.m_debugMode)
             {
-                RunConsoleCommand(Constants.DevCommands.EnableDebugMode);
-                yield return null;
+                RunConsoleCommand(Constants.DevCommands.DebugMode);
+
+                float timeoutAt = Time.realtimeSinceStartup + 2f;
+
+                while (!Player.m_debugMode && Time.realtimeSinceStartup < timeoutAt)
+                {
+                    yield return null;
+                }
             }
 
             if (!Player.m_debugMode)
             {
                 ShowHudMessage("Debugmode was not authorized.");
-                ResetEnableDevCommandsAttempt();
+                ResetDevCommandsAttempt();
                 yield break;
             }
 
-            _devCommandsEnabled = true;
-            _enableDevCommandsCoroutine = null;
+            _devCommandsCoroutine = null;
 
+            ResetDevCommandUiState();
+
+            ShowHudMessage("Devcommands and debugmode enabled.");
+        }
+
+        private IEnumerator DisableDevCommandsCoroutine()
+        {
             if (_enableDevCommandsButton != null)
             {
                 _enableDevCommandsButton.interactable = false;
             }
 
-            if (_devCommandPanel != null)
+            if (Console.instance == null)
             {
-                _devCommandPanel.SetActive(true);
+                ShowHudMessage("Console is not available.");
+                ResetDevCommandsAttempt();
+                yield break;
             }
 
-            if (_spawnPanel != null)
+            if (Player.m_localPlayer == null)
             {
-                _spawnPanel.SetActive(true);
+                ResetDevCommandsAttempt();
+                yield break;
             }
 
-            ShowHudMessage("Devcommands and debugmode enabled.");
+            /*
+             * Disable order:
+             *
+             * 1. debugmode
+             * 2. devcommands
+             */
+            if (Player.m_debugMode)
+            {
+                RunConsoleCommand(Constants.DevCommands.DebugMode);
+
+                float timeoutAt = Time.realtimeSinceStartup + 2f;
+
+                while (Player.m_debugMode && Time.realtimeSinceStartup < timeoutAt)
+                {
+                    yield return null;
+                }
+            }
+
+            if (Player.m_debugMode)
+            {
+                ShowHudMessage("Debugmode could not be disabled.");
+                ResetDevCommandsAttempt();
+                yield break;
+            }
+
+            if (AreDevCommandsEnabled())
+            {
+                RunConsoleCommand(Constants.DevCommands.DevCommand);
+
+                float timeoutAt = Time.realtimeSinceStartup + 5f;
+
+                while (AreDevCommandsEnabled() && Time.realtimeSinceStartup < timeoutAt)
+                {
+                    yield return null;
+                }
+            }
+
+            if (AreDevCommandsEnabled())
+            {
+                ShowHudMessage("Devcommands could not be disabled.");
+                ResetDevCommandsAttempt();
+                yield break;
+            }
+
+            _devCommandsCoroutine = null;
+
+            ResetDevCommandUiState();
+
+            ShowHudMessage("Devcommands and debugmode disabled.");
         }
 
-        private void ResetEnableDevCommandsAttempt()
+        private void ResetDevCommandsAttempt()
         {
-            _enableDevCommandsCoroutine = null;
+            _devCommandsCoroutine = null;
 
-            if (_enableDevCommandsButton != null)
-            {
-                _enableDevCommandsButton.interactable = true;
-            }
+            ResetDevCommandUiState();
         }
 
         private void CreateDevCommandPanel()
@@ -632,7 +690,16 @@ namespace HexDevTools
 
             if (_enableDevCommandsButton != null)
             {
-                _enableDevCommandsButton.interactable = !_devCommandsEnabled;
+                _enableDevCommandsButton.interactable = _devCommandsCoroutine == null;
+
+                Text buttonText = _enableDevCommandsButton.GetComponentInChildren<Text>();
+
+                if (buttonText != null)
+                {
+                    buttonText.text = _devCommandsEnabled
+                        ? Constants.HexDevToolsGuiText.DisableDevCommands
+                        : Constants.HexDevToolsGuiText.EnableDevCommands;
+                }
             }
 
             if (_devCommandPanel != null)
