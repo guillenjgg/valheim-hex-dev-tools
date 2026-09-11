@@ -44,7 +44,7 @@
       <Private>False</Private>
     </Reference>
     <Reference Include="Jotunn">
-      <HintPath>..\..\..\bepinex_mod_libs\Jotunn.dll</HintPath>
+      <HintPath>..\..\..\Jotunn-2.30.0\plugins\Jotunn.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="System" />

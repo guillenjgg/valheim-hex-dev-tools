@@ -5,6 +5,11 @@
 ### Added
 - Valheim 1.0 release update
 
+## v1.3.1
+
+### Added
+- Valheim 1.0 release update
+
 ## v1.3.0
 
 ### Added
